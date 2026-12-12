@@ -1,0 +1,14 @@
+[Unit]
+Description=Nacheb City API
+After=network.target postgresql.service
+
+[Service]
+User=nacheb
+WorkingDirectory=/opt/nacheb/backend
+EnvironmentFile=/opt/nacheb/backend/.env
+Environment=UPLOAD_DIR=/opt/nacheb/uploads
+ExecStart=/opt/nacheb/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

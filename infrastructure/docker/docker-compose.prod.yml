@@ -1,0 +1,36 @@
+name: nacheb
+services:
+  db:
+    image: postgres:16-alpine
+    profiles: [local-db]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nacheb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-nacheb}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nacheb}"]
+      interval: 10s
+      retries: 10
+
+  backend:
+    build: ../../backend
+    restart: unless-stopped
+    env_file: ../../backend/.env
+    environment:
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ../../uploads:/data/uploads
+    ports: ["8000:8000"]
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL-http://localhost:8000}
+    restart: unless-stopped
+    ports: ["8080:80"]
+
+volumes:
+  pgdata:

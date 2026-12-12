@@ -1,0 +1,56 @@
+name: nacheb-dev
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nacheb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nacheb}
+      POSTGRES_DB: ${POSTGRES_DB:-nacheb}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nacheb}"]
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    ports: ["8025:8025", "1025:1025"]
+
+  backend:
+    build: ../../backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    env_file:
+      - path: ../../backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nacheb}:${POSTGRES_PASSWORD:-nacheb}@db:5432/${POSTGRES_DB:-nacheb}
+      UPLOAD_DIR: /data/uploads
+      CORS_ORIGINS: http://localhost:5173
+      FRONTEND_URL: http://localhost:5173
+      MAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
+      SMTP_USER: ""
+      MAIL_FROM: noreply@nacheb.local
+    volumes:
+      - ../../backend:/app
+      - ../../uploads:/data/uploads
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      VITE_API_URL: http://localhost:8000
+    volumes:
+      - ../../frontend:/app
+      - /app/node_modules
+    ports: ["5173:5173"]
+
+volumes:
+  pgdata:
