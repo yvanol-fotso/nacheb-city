@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..audit import record
 from ..db import get_db
 from ..models import AdminUser
 from ..passwords import check_password_strength, create_reset_token, send_reset_email
@@ -54,7 +55,7 @@ def list_admins(db: Session = Depends(get_db)):
 
 
 @router.post("", status_code=201)
-def create_admin(p: AdminIn, db: Session = Depends(get_db)):
+def create_admin(p: AdminIn, db: Session = Depends(get_db), me: AdminUser = Depends(current_super)):
     check_password_strength(p.password)
     username = p.username.strip()
     if db.scalar(select(AdminUser.id).where(AdminUser.username == username)):
@@ -62,12 +63,13 @@ def create_admin(p: AdminIn, db: Session = Depends(get_db)):
     _email_free(db, p.email)
     u = AdminUser(username=username, email=p.email.lower() if p.email else None, password_hash=hash_pw(p.password), role="admin", is_active=True)
     db.add(u)
+    record(db, me, "Administrateur créé", username)
     db.commit()
     return _out(u)
 
 
 @router.patch("/{aid}")
-def patch_admin(aid: int, p: AdminPatch, db: Session = Depends(get_db)):
+def patch_admin(aid: int, p: AdminPatch, db: Session = Depends(get_db), me: AdminUser = Depends(current_super)):
     u = _target(db, aid)
     _no_super(u)
     if p.email is not None:
@@ -77,17 +79,19 @@ def patch_admin(aid: int, p: AdminPatch, db: Session = Depends(get_db)):
         u.is_active = p.is_active
         if not p.is_active:
             u.token_version = (u.token_version or 0) + 1
+    record(db, me, "Administrateur modifié", f"{u.username}, {'actif' if u.is_active else 'désactivé'}")
     db.commit()
     return _out(u)
 
 
 @router.post("/{aid}/reset-password")
-def set_password(aid: int, p: PasswordIn, db: Session = Depends(get_db)):
+def set_password(aid: int, p: PasswordIn, db: Session = Depends(get_db), me: AdminUser = Depends(current_super)):
     u = _target(db, aid)
     _no_super(u)
     check_password_strength(p.password)
     u.password_hash = hash_pw(p.password)
     u.token_version = (u.token_version or 0) + 1
+    record(db, me, "Mot de passe imposé", u.username)
     db.commit()
     return {"ok": True}
 
@@ -103,8 +107,9 @@ def send_link(aid: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/{aid}", status_code=204)
-def delete_admin(aid: int, db: Session = Depends(get_db)):
+def delete_admin(aid: int, db: Session = Depends(get_db), me: AdminUser = Depends(current_super)):
     u = _target(db, aid)
     _no_super(u)
+    record(db, me, "Administrateur supprimé", u.username)
     db.delete(u)
     db.commit()

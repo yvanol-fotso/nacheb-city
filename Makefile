@@ -14,3 +14,9 @@ backup:
 	./infrastructure/scripts/backup.sh
 test:
 	cd backend && pip install -q -r requirements-dev.txt && pytest -q
+seed:
+	$(DEV) exec backend python -m app.cli seed
+seed-reset:
+	$(DEV) exec backend python -m app.cli seed --reset
+clear-data:
+	$(DEV) exec backend python -m app.cli clear

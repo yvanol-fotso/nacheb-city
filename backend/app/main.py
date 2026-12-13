@@ -10,23 +10,37 @@ from sqlalchemy.exc import OperationalError
 from .config import settings
 from .db import SessionLocal, engine
 from .models import Base
-from .routers import admins, auth, buildings, occupancies, tenants
+from .routers import admins, audit, auth, buildings, occupancies, reports, tenants
 from .seed import ensure_admin, seed_demo
 
 log = logging.getLogger("nacheb")
 
 
+MIGRATIONS = {
+    "admin_users": {
+        "email": "VARCHAR(200)",
+        "role": "VARCHAR(20) NOT NULL DEFAULT 'admin'",
+        "is_active": "BOOLEAN NOT NULL DEFAULT TRUE",
+        "token_version": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "occupancies": {"exit_note": "TEXT", "keys_returned": "BOOLEAN NOT NULL DEFAULT FALSE", "deposit_refunded": "INTEGER NOT NULL DEFAULT 0"},
+    "payments": {"recorded_by": "VARCHAR(100)"},
+    "tenants": {"whatsapp": "VARCHAR(40)"},
+    "buildings": {"owner_name": "VARCHAR(200)", "owner_id": "VARCHAR(80)", "owner_phone": "VARCHAR(40)"},
+}
+
+
 def ensure_columns():
     insp = inspect(engine)
-    if "admin_users" not in insp.get_table_names():
-        return
-    have = {c["name"] for c in insp.get_columns("admin_users")}
-    adds = {"email": "VARCHAR(200)", "role": "VARCHAR(20) NOT NULL DEFAULT 'admin'",
-            "is_active": "BOOLEAN NOT NULL DEFAULT TRUE", "token_version": "INTEGER NOT NULL DEFAULT 0"}
+    tables = set(insp.get_table_names())
     with engine.begin() as conn:
-        for col, ddl in adds.items():
-            if col not in have:
-                conn.execute(text(f"ALTER TABLE admin_users ADD COLUMN {col} {ddl}"))
+        for table, adds in MIGRATIONS.items():
+            if table not in tables:
+                continue
+            have = {c["name"] for c in insp.get_columns(table)}
+            for col, ddl in adds.items():
+                if col not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
 
 
 def init_db(retries: int = 30):
@@ -55,10 +69,10 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Nacheb City — Gestion locative", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title=f"{settings.app_name} — Gestion locative", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
-for r in (auth.router, admins.router, buildings.router, occupancies.router, tenants.router):
+for r in (auth.router, admins.router, audit.router, buildings.router, occupancies.router, reports.router, tenants.router):
     app.include_router(r)
 
 

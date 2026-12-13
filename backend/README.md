@@ -1,52 +1,41 @@
-# Backend — API FastAPI
+# Backend (API FastAPI)
 
-## Lancer en local (sans Docker)
+Python 3.12, FastAPI, SQLAlchemy, PostgreSQL.
 
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-cp .env.example .env                # puis ajustez DATABASE_URL ou POSTGRES_*
-uvicorn app.main:app --reload
-```
-API : http://localhost:8000 · Docs : http://localhost:8000/docs · Santé : `/health`.
+## Démarrage local, dans l'ordre
 
-Au démarrage, l'API crée les tables, le compte admin (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) et, si `SEED_DEMO=true`, un immeuble de démonstration. Elle réessaie la connexion à la base pendant ~1 minute (utile pour Docker et pour Neon qui se réveille).
+Toutes les commandes se lancent depuis le dossier `backend`.
 
-## Mode rapide : API dans le venv, base et emails dans Docker
+| # | Commande | Ce qu'elle fait |
+|---|---|---|
+| 1 | `cp .env.example .env` (Windows : `Copy-Item .env.example .env`) | Crée la configuration. |
+| 2 | `docker compose -f ../infrastructure/docker/docker-compose.dev.yml --env-file .env up db mailpit` | Lance PostgreSQL (port 5432) et Mailpit (emails de test, http://localhost:8025) dans Docker. Laisser ce terminal ouvert. |
+| 3 | `python -m venv .venv` | Crée l'environnement Python du projet. |
+| 4 | `.\.venv\Scripts\Activate.ps1` (Linux, macOS : `source .venv/bin/activate`) | Active cet environnement. |
+| 5 | `pip install -r requirements-dev.txt` | Installe les dépendances de l'API et des tests. |
+| 6 | `uvicorn app.main:app --reload` | Démarre l'API sur http://localhost:8000 et la relance à chaque modification. |
 
-Sans reconstruire l'image de l'API (utile quand la connexion est lente) :
+L'API crée elle-même les tables et le compte super administrateur au démarrage. Documentation interactive : http://localhost:8000/docs. Santé : http://localhost:8000/health.
 
-```powershell
-docker compose -f ../infrastructure/docker/docker-compose.dev.yml --env-file .env up db mailpit
-uvicorn app.main:app --reload
-```
-Pour lire les emails de test dans Mailpit (http://localhost:8025), mettez dans `backend/.env` : `MAIL_PROVIDER=smtp`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_SECURITY=none`, `MAIL_FROM=noreply@nacheb.local`.
+Pour lire les emails dans Mailpit avec ce mode, ajoutez dans `.env` : `MAIL_PROVIDER=smtp`, `SMTP_HOST=localhost`, `SMTP_PORT=1025`, `SMTP_SECURITY=none`, `MAIL_FROM=noreply@nacheb.local`. Sinon, les liens sont écrits dans le terminal de l'API.
 
-## Base de données
+## Autres commandes
 
-Si le terminal affiche « Base indisponible (connection refused) », aucun PostgreSQL n'écoute sur `POSTGRES_HOST:POSTGRES_PORT`. Lancez seulement la base de développement avec `docker compose -f ../infrastructure/docker/docker-compose.dev.yml --env-file .env up db`, ou renseignez `DATABASE_URL` (Neon) dans `backend/.env`.
+| Commande | Ce qu'elle fait |
+|---|---|
+| `pytest -q` | Lance les tests (base SQLite temporaire, rien à installer). |
+| `python -m app.cli seed` | Crée les données de démonstration dans une base vide. |
+| `python -m app.cli seed --reset` | Efface toutes les données puis recrée la démonstration. |
+| `python -m app.cli clear` | Efface toutes les données (les comptes administrateurs restent). |
+| `python -m app.migrate_storage --to r2` | Déplace les pièces d'identité du disque vers Cloudflare R2 (`--to local` pour l'inverse). |
 
-`DATABASE_URL` (Neon, Render, Railway…) est prioritaire ; sinon l'URL est composée depuis `POSTGRES_USER/PASSWORD/DB/HOST/PORT`. Les schémas `postgres://` et `postgresql://` sont acceptés. Pour Neon, gardez `?sslmode=require`.
+## Si « Base indisponible » s'affiche
 
-> Les tables sont créées avec `create_all`. Quand le modèle évoluera en production, introduisez Alembic pour les migrations.
+Aucun PostgreSQL n'écoute à l'adresse indiquée. Vérifiez que la commande 2 tourne toujours et que Docker Desktop est démarré. Une base distante (Neon) peut aussi être renseignée dans `DATABASE_URL`.
 
-## Modèle de données
+## Fonctionnement
 
-`Building → Level → Room` · `Tenant` (+ `Contact`, `Document`) · `Occupancy` (séjour d'un locataire dans une chambre, dates d'entrée/sortie) · `CoOccupant` · `Payment`.
-Un locataire n'est jamais supprimé. Une chambre ou un niveau ayant un historique ne peut pas être supprimé.
-
-**Calcul du solde** : mois dus (du mois d'entrée au mois courant, ou de sortie) × loyer − versements. Un solde positif = retard.
-
-## Tests
-
-```bash
-pytest -q        # utilise SQLite, aucune base à installer
-```
-
-## Outil : migrer le stockage des pièces
-
-```bash
-python -m app.migrate_storage --to r2 [--delete-source]   # local -> R2
-python -m app.migrate_storage --to local                  # R2 -> local
-```
+- Les tables sont créées automatiquement ; les colonnes ajoutées aux versions suivantes sont créées au démarrage (`ensure_columns`).
+- Le solde d'un séjour = loyers de chaque mois commencé (au loyer en vigueur ce mois-là) moins les versements.
+- Toutes les routes exigent une connexion, sauf `/api/auth/login`, `/api/auth/forgot-password`, `/api/auth/reset-password` et `/health`.
+- Variables d'environnement : voir les commentaires de `.env.example`.

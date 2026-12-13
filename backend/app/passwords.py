@@ -31,10 +31,10 @@ def create_reset_token(db: Session, user: AdminUser) -> str:
 
 def send_reset_email(email: str, username: str, raw_token: str) -> bool:
     link = f"{settings.frontend_url}/reset-password?token={raw_token}"
-    body = (f"Bonjour {username},\n\nPour choisir un nouveau mot de passe Nacheb City, ouvrez ce lien "
+    body = (f"Bonjour {username},\n\nPour choisir un nouveau mot de passe {settings.app_name}, ouvrez ce lien "
             f"(valable {settings.reset_minutes} minutes, utilisable une seule fois) :\n\n{link}\n\n"
             "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.")
-    return send_mail(email, "Nacheb City — nouveau mot de passe", body)
+    return send_mail(email, f"{settings.app_name} — nouveau mot de passe", body)
 
 
 def consume_reset_token(db: Session, raw: str) -> AdminUser:

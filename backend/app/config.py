@@ -34,6 +34,7 @@ class Settings:
     database_url = _database_url()
     secret_key = os.getenv("SECRET_KEY", "change-me-in-production")
     token_minutes = int(os.getenv("TOKEN_MINUTES", "720"))
+    app_name = os.getenv("APP_NAME", "Nacheb City").strip() or "Nacheb City"
     admin_username = os.getenv("ADMIN_USERNAME", "admin_demo")
     admin_password = os.getenv("ADMIN_PASSWORD", "admin1234")
     superadmin_email = os.getenv("SUPERADMIN_EMAIL", "").strip().lower()

@@ -2,15 +2,16 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..config import settings
+from ..audit import record
 from ..db import get_db
-from ..models import Contact, Document, Tenant
+from ..models import AdminUser, Contact, Document, Level, Occupancy, Room, Tenant
 from ..security import current_admin
-from ..services import occ_out, tenant_out
+from ..services import money, occ_out, tenant_out
 from ..storage import active_storage, get_storage
 from .occupancies import ContactIn
 
@@ -20,23 +21,47 @@ MAGIC = {"image/jpeg": b"\xff\xd8", "image/png": b"\x89PNG", "image/webp": b"RIF
 
 
 class TenantPatch(BaseModel):
+    full_name: str | None = Field(None, min_length=1, max_length=200)
+    id_number: str | None = Field(None, min_length=2, max_length=80)
+    id_type: str | None = None
     phone: str | None = None
+    whatsapp: str | None = None
     nationality: str | None = None
     contacts: list[ContactIn] | None = None
 
 
+def _tenant_row(t: Tenant, building_id: int | None):
+    occs = [o for o in t.occupancies if building_id is None or o.room.level.building_id == building_id]
+    if not occs:
+        return None
+    cur = next((o for o in occs if o.end_date is None), None)
+    ref = cur or occs[0]
+    return {
+        "id": t.id, "full_name": t.full_name, "id_number": t.id_number, "phone": t.phone, "whatsapp": t.whatsapp,
+        "status": "current" if cur else "former", "stays": len(t.occupancies),
+        "building_id": ref.room.level.building_id, "building_name": ref.room.level.building.name,
+        "room_id": ref.room_id, "room_code": ref.room.code, "since": ref.start_date.isoformat(),
+        "until": ref.end_date.isoformat() if ref.end_date else None,
+        "balance": money(cur)[3] if cur else 0,
+    }
+
+
 @router.get("/tenants")
-def list_tenants(q: str = "", db: Session = Depends(get_db)):
-    stmt = select(Tenant).order_by(Tenant.full_name)
+def list_tenants(q: str = "", building_id: int | None = None, status: str = "all", db: Session = Depends(get_db)):
+    stmt = select(Tenant).options(
+        selectinload(Tenant.occupancies).options(
+            selectinload(Occupancy.room).selectinload(Room.level).selectinload(Level.building),
+            selectinload(Occupancy.payments), selectinload(Occupancy.rent_changes),
+        )
+    ).order_by(Tenant.full_name)
     if q.strip():
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(Tenant.full_name.ilike(like), Tenant.id_number.ilike(like), Tenant.phone.ilike(like)))
     out = []
-    for t in db.scalars(stmt.limit(200)).all():
-        cur = next((o for o in t.occupancies if o.end_date is None), None)
-        out.append({"id": t.id, "full_name": t.full_name, "id_number": t.id_number, "phone": t.phone,
-                    "current_room": cur.room.code if cur else None, "current_room_id": cur.room_id if cur else None,
-                    "building_name": cur.room.level.building.name if cur else None, "stays": len(t.occupancies)})
+    for t in db.scalars(stmt.limit(500)).all():
+        row = _tenant_row(t, building_id)
+        if row and (status == "all" or row["status"] == status):
+            out.append(row)
     return out
 
 
@@ -49,12 +74,22 @@ def tenant_detail(tid: int, db: Session = Depends(get_db)):
 
 
 @router.patch("/tenants/{tid}")
-def patch_tenant(tid: int, p: TenantPatch, db: Session = Depends(get_db)):
+def patch_tenant(tid: int, p: TenantPatch, db: Session = Depends(get_db), user: AdminUser = Depends(current_admin)):
     t = db.get(Tenant, tid)
     if not t:
         raise HTTPException(404, "Locataire introuvable")
+    if p.id_number and p.id_number.strip() != t.id_number:
+        if db.scalar(select(Tenant.id).where(Tenant.id_number == p.id_number.strip(), Tenant.id != tid)):
+            raise HTTPException(409, "Ce numéro de pièce appartient déjà à un autre locataire")
+        t.id_number = p.id_number.strip()
+    if p.full_name:
+        t.full_name = p.full_name.strip()
+    if p.id_type:
+        t.id_type = p.id_type
     if p.phone is not None:
         t.phone = p.phone
+    if p.whatsapp is not None:
+        t.whatsapp = p.whatsapp.strip() or None
     if p.nationality is not None:
         t.nationality = p.nationality
     if p.contacts is not None:
@@ -62,6 +97,7 @@ def patch_tenant(tid: int, p: TenantPatch, db: Session = Depends(get_db)):
             raise HTTPException(422, "Au moins un proche est requis")
         t.contacts.clear()
         t.contacts.extend(Contact(**c.model_dump()) for c in p.contacts)
+    record(db, user, "Fiche locataire modifiée", t.full_name)
     db.commit()
     return {"ok": True}
 

@@ -38,6 +38,9 @@ class Building(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(150))
     address: Mapped[str | None] = mapped_column(String(250))
+    owner_name: Mapped[str | None] = mapped_column(String(200))
+    owner_id: Mapped[str | None] = mapped_column(String(80))
+    owner_phone: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     levels: Mapped[list["Level"]] = relationship(back_populates="building", cascade="all, delete-orphan", order_by="Level.id")
 
@@ -73,6 +76,7 @@ class Tenant(Base):
     id_type: Mapped[str] = mapped_column(String(30), default="CNI")
     nationality: Mapped[str | None] = mapped_column(String(80))
     phone: Mapped[str | None] = mapped_column(String(40))
+    whatsapp: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     contacts: Mapped[list["Contact"]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     documents: Mapped[list["Document"]] = relationship(back_populates="tenant", order_by="Document.id.desc()")
@@ -112,11 +116,15 @@ class Occupancy(Base):
     monthly_rent: Mapped[int] = mapped_column(Integer, default=0)
     deposit: Mapped[int] = mapped_column(Integer, default=0)
     notes: Mapped[str | None] = mapped_column(Text)
+    exit_note: Mapped[str | None] = mapped_column(Text)
+    deposit_refunded: Mapped[int] = mapped_column(Integer, default=0)
+    keys_returned: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     room: Mapped[Room] = relationship(back_populates="occupancies")
     tenant: Mapped[Tenant] = relationship(back_populates="occupancies")
     co_occupants: Mapped[list["CoOccupant"]] = relationship(back_populates="occupancy", cascade="all, delete-orphan")
     payments: Mapped[list["Payment"]] = relationship(back_populates="occupancy", cascade="all, delete-orphan", order_by="Payment.paid_on.desc()")
+    rent_changes: Mapped[list["RentChange"]] = relationship(back_populates="occupancy", cascade="all, delete-orphan", order_by="RentChange.effective_month")
 
 
 class CoOccupant(Base):
@@ -139,5 +147,26 @@ class Payment(Base):
     period: Mapped[str | None] = mapped_column(String(7))
     method: Mapped[str | None] = mapped_column(String(40))
     note: Mapped[str | None] = mapped_column(String(250))
+    recorded_by: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     occupancy: Mapped[Occupancy] = relationship(back_populates="payments")
+
+
+class RentChange(Base):
+    __tablename__ = "rent_changes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    occupancy_id: Mapped[int] = mapped_column(ForeignKey("occupancies.id", ondelete="CASCADE"))
+    effective_month: Mapped[date] = mapped_column(Date)
+    amount: Mapped[int] = mapped_column(Integer)
+    created_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    occupancy: Mapped[Occupancy] = relationship(back_populates="rent_changes")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    username: Mapped[str] = mapped_column(String(100))
+    action: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[str | None] = mapped_column(Text)

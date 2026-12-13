@@ -9,6 +9,9 @@
 - Définir un nouveau mot de passe pour un admin (ses sessions ouvertes sont coupées) ou lui envoyer un lien de réinitialisation par email.
 - Désactiver / réactiver / supprimer un admin.
 
+## Journal d'activité
+Le super administrateur voit dans « Journal » les 200 dernières actions : entrées, départs, versements ajoutés ou supprimés, modifications de fiches, suppressions d'immeubles, de niveaux ou de logements, gestion des comptes. Chaque versement affiche aussi qui l'a saisi.
+
 ## Mot de passe oublié (super admin ou admin)
 Page `/forgot-password` → lien envoyé à l'email du compte (valable 30 min, usage unique) → page `/reset-password`. La réponse est identique que le compte existe ou non. Les sessions ouvertes sont fermées après le changement.
 

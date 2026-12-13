@@ -34,7 +34,7 @@ def test_full_flow():
     with TestClient(app) as _:
         c = client()
         bid = c.post("/api/buildings", json={"name": "X", "groups": [
-            {"prefix": "A", "count": 2, "rooms_per_level": 3}, {"prefix": "AP", "count": 1, "rooms_per_level": 1, "type": "appartement"}]}).json()["id"]
+            {"prefix": "A", "count": 2, "chambres": 3}, {"prefix": "AP", "count": 1, "appartements": 1}]}).json()["id"]
         b = c.get(f"/api/buildings/{bid}").json()
         assert [lv["code"] for lv in b["levels"]] == ["A0", "A1", "AP0"]
         assert [r["code"] for r in b["levels"][0]["rooms"]] == ["A001", "A002", "A003"]
@@ -103,7 +103,11 @@ def test_super_admin_and_password_reset(monkeypatch):
         assert c0.post("/api/auth/reset-password", json={"token": token, "new_password": "super-secret-1"}).status_code == 200
         assert c0.post("/api/auth/reset-password", json={"token": token, "new_password": "super-secret-2"}).status_code == 400
         assert c0.get("/api/dashboard", headers={"Authorization": old}).status_code == 401
-        assert c0.post("/api/auth/login", data={"username": "admin_demo", "password": "super-secret-1"}).status_code == 200
+        final = c0.post("/api/auth/login", data={"username": "admin_demo", "password": "super-secret-1"})
+        assert final.status_code == 200
+        back = c0.post("/api/auth/change-password", headers={"Authorization": f"Bearer {final.json()['access_token']}"},
+                       json={"current_password": "super-secret-1", "new_password": "admin1234"})
+        assert back.status_code == 200
 
 
 def test_mail_provider_selection(monkeypatch):
@@ -122,3 +126,132 @@ def test_mail_provider_selection(monkeypatch):
     monkeypatch.setattr(mailer, "_smtp", lambda *a: calls.append(a))
     monkeypatch.setattr(mailer, "_resend", lambda *a: calls.append("resend!"))
     assert mailer.send_mail("a@b.co", "s", "b") is True and calls == [("a@b.co", "s", "b")]
+
+
+def test_mixed_levels_and_departure():
+    with TestClient(app):
+        c = client()
+        bid = c.post("/api/buildings", json={
+            "name": "Mixte", "address": "Bafoussam, Baleng II", "rent_chambre": 30000, "rent_appartement": 90000,
+            "groups": [{"prefix": "C", "count": 1, "chambres": 2, "appartements": 2}]}).json()["id"]
+        b = c.get(f"/api/buildings/{bid}").json()
+        lv = b["levels"][0]
+        assert [(r["code"], r["type"], r["monthly_rent"]) for r in lv["rooms"]] == [
+            ("C001", "chambre", 30000), ("C002", "chambre", 30000), ("C003", "appartement", 90000), ("C004", "appartement", 90000)]
+        assert b["kind"] == "mixte" and b["by_type"]["appartement"]["total"] == 2
+        assert c.post(f"/api/levels/{lv['id']}/rooms/batch", json={"studios": 1, "chambres": 1}).json()["added"] == 2
+        codes = {r["code"]: (r["type"], r["monthly_rent"]) for r in c.get(f"/api/buildings/{bid}").json()["levels"][0]["rooms"]}
+        assert codes["C005"] == ("chambre", 30000) and codes["C006"] == ("studio", 0)
+        assert c.patch(f"/api/levels/{lv['id']}", json={"code": "d0"}).status_code == 200
+        rooms = c.get(f"/api/buildings/{bid}").json()["levels"][0]["rooms"]
+        assert rooms[0]["code"] == "D001"
+        rid = rooms[0]["id"]
+        start = date.today().replace(day=1)
+        res = c.post(f"/api/rooms/{rid}/occupancies", json={
+            "tenant": {"full_name": "Alice Mixte", "id_number": "T-MIXTE-1", "contacts": [{"name": "Mère", "phone": "699"}]},
+            "start_date": start.isoformat(), "monthly_rent": 30000})
+        oid, tid = res.json()["id"], res.json()["tenant_id"]
+        st = c.get(f"/api/occupancies/{oid}/settlement").json()
+        assert st["months"] == 1 and st["due"] == 30000 and st["balance"] == 30000
+        dash = c.get("/api/dashboard").json()
+        assert dash["stats"]["by_type"]["chambre"]["occupied"] >= 1
+        assert c.post(f"/api/occupancies/{oid}/checkout", json={"keys_returned": True, "exit_note": "RAS"}).status_code == 200
+        room = c.get(f"/api/rooms/{rid}").json()
+        assert room["current"] is None and room["history"][0]["keys_returned"] is True
+        early = (start.replace(day=1) - __import__("datetime").timedelta(days=30)).isoformat()
+        again = {"tenant_id": tid, "start_date": early, "monthly_rent": 30000}
+        assert c.post(f"/api/rooms/{rid}/occupancies", json=again).status_code == 409
+        assert c.post(f"/api/occupancies/{oid}/reopen").status_code == 200
+        assert c.get(f"/api/rooms/{rid}").json()["current"]["id"] == oid
+        cur = c.get(f"/api/buildings/{bid}/occupants?status=current").json()
+        assert len(cur) == 1 and cur[0]["room_code"] == "D001"
+        assert c.get(f"/api/buildings/{bid}/occupants?status=former").json() == []
+        rows = c.get(f"/api/tenants?building_id={bid}").json()
+        assert len(rows) == 1 and rows[0]["building_name"] == "Mixte" and rows[0]["status"] == "current"
+        assert c.get("/api/tenants?building_id=999999").json() == []
+        assert c.patch(f"/api/tenants/{tid}", json={"full_name": "Alice M.", "phone": "670"}).status_code == 200
+        assert c.get(f"/api/tenants/{tid}").json()["full_name"] == "Alice M."
+
+
+def test_receipt_report_audit_and_deposit():
+    with TestClient(app):
+        c = client()
+        bid = c.post("/api/buildings", json={"name": "Caisse", "address": "Bafoussam", "rent_chambre": 20000,
+                                             "groups": [{"prefix": "K", "count": 1, "chambres": 1}]}).json()["id"]
+        rid = c.get(f"/api/buildings/{bid}").json()["levels"][0]["rooms"][0]["id"]
+        oid = c.post(f"/api/rooms/{rid}/occupancies", json={
+            "tenant": {"full_name": "Bob Caisse", "id_number": "T-CAISSE-1", "contacts": [{"name": "Père", "phone": "699"}]},
+            "start_date": date.today().isoformat(), "monthly_rent": 20000, "deposit": 20000}).json()["id"]
+        pid = c.post(f"/api/occupancies/{oid}/payments", json={"amount": 20000, "method": "Espèces"}).json()["id"]
+        rc = c.get(f"/api/payments/{pid}/receipt").json()
+        assert rc["building_name"] == "Caisse" and rc["amount"] == 20000 and rc["recorded_by"] == "admin_demo" and rc["balance"] == 0
+        month = date.today().strftime("%Y-%m")
+        csv_text = c.get(f"/api/reports/payments.csv?month={month}&building_id={bid}").text
+        assert "Bob Caisse" in csv_text and csv_text.startswith("\ufeffDate;Immeuble")
+        stats = c.get("/api/dashboard").json()["stats"]
+        assert stats["collected_month"] >= 20000 and stats["expected_month"] >= 20000
+        assert c.post(f"/api/occupancies/{oid}/checkout", json={"deposit_refunded": 15000, "keys_returned": True}).status_code == 200
+        assert c.get(f"/api/rooms/{rid}").json()["history"][0]["deposit_refunded"] == 15000
+        actions = [e["action"] for e in c.get("/api/audit").json()]
+        assert {"Immeuble créé", "Entrée", "Versement", "Départ"} <= set(actions)
+        assert c.delete(f"/api/payments/{pid}").status_code == 204
+        assert c.get("/api/audit?q=supprimé").json()[0]["action"] == "Versement supprimé"
+
+
+def test_rent_increase_keeps_past_and_whatsapp():
+    with TestClient(app):
+        c = client()
+        today = date.today()
+        y, m = today.year, today.month - 2
+        if m < 1:
+            y, m = y - 1, m + 12
+        start = date(y, m, 1)
+        bid = c.post("/api/buildings", json={"name": "Loyer", "rent_chambre": 25000,
+                                             "groups": [{"prefix": "L", "count": 1, "chambres": 1}]}).json()["id"]
+        rid = c.get(f"/api/buildings/{bid}").json()["levels"][0]["rooms"][0]["id"]
+        res = c.post(f"/api/rooms/{rid}/occupancies", json={
+            "tenant": {"full_name": "Carl Loyer", "id_number": "T-LOYER-1", "phone": "677", "whatsapp": "678",
+                       "contacts": [{"name": "Mère", "phone": "699"}]},
+            "start_date": start.isoformat(), "monthly_rent": 25000})
+        oid, tid = res.json()["id"], res.json()["tenant_id"]
+        assert c.get(f"/api/tenants/{tid}").json()["whatsapp"] == "678"
+        assert c.get(f"/api/rooms/{rid}").json()["current"]["due"] == 75000
+        cur = today.strftime("%Y-%m")
+        assert c.post(f"/api/occupancies/{oid}/rent-changes", json={"amount": 30000, "effective_month": cur}).status_code == 201
+        occ = c.get(f"/api/rooms/{rid}").json()["current"]
+        assert occ["due"] == 25000 + 25000 + 30000 and occ["monthly_rent"] == 30000 and occ["initial_rent"] == 25000
+        before = f"{start.year - 1}-01"
+        assert c.post(f"/api/occupancies/{oid}/rent-changes", json={"amount": 1, "effective_month": before}).status_code == 422
+        st = c.get(f"/api/occupancies/{oid}/settlement").json()
+        assert st["due"] == 80000
+        cid = occ["rent_changes"][0]["id"]
+        assert c.delete(f"/api/rent-changes/{cid}").status_code == 204
+        assert c.get(f"/api/rooms/{rid}").json()["current"]["due"] == 75000
+        assert c.patch(f"/api/buildings/{bid}", json={"owner_name": "M. Bailleur", "owner_id": "123", "owner_phone": "670"}).status_code == 200
+        detail = c.get(f"/api/occupancies/{oid}").json()
+        assert detail["owner"]["name"] == "M. Bailleur" and detail["tenant"]["whatsapp"] == "678"
+        late = [x for x in c.get("/api/dashboard").json()["late"] if x["tenant_id"] == tid]
+        assert late and late[0]["whatsapp"] == "678"
+
+
+def test_seed_and_clear():
+    from app.db import SessionLocal
+    from app.seed import clear_data, seed_demo
+    with TestClient(app):
+        with SessionLocal() as db:
+            clear_data(db)
+            seed_demo(db)
+        c = client()
+        items = c.get("/api/dashboard").json()["buildings"]
+        kinds = {i["name"]: (i["kind"], i["rooms"]) for i in items}
+        assert kinds["Cité Les Manguiers"] == ("chambre", 30)
+        assert kinds["Résidence Horizon"] == ("studio", 20)
+        assert kinds["Villa Les Cèdres"] == ("appartement", 15)
+        assert kinds["Complexe Baleng II"][0] == "mixte"
+        assert any(i["late"] for i in items) and any(i["collected_month"] for i in items)
+        st = c.get(f"/api/buildings/{items[0]['id']}/stats").json()
+        assert len(st["months"]) == 6 and st["rooms"] == 30 and sum(st["status"].values()) == 30
+        assert st["late"] == sorted(st["late"], key=lambda x: -x["balance"])
+        with SessionLocal() as db:
+            clear_data(db)
+        assert c.get("/api/dashboard").json()["buildings"] == []

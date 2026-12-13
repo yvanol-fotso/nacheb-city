@@ -1,55 +1,88 @@
 # Nacheb City — Gestion locative
 
-Interface d'administration pour piloter des **immeubles**, leurs **niveaux** (A0, A1, B0, AP0…), leurs **chambres / studios / appartements**, les **occupants successifs** de chaque logement et leurs **versements**. L'historique de chaque occupant est conservé, même après son départ.
+Application d'administration, utilisable sur ordinateur, tablette et téléphone (Android et iPhone, installable sur l'écran d'accueil), pour gérer des **immeubles** (chambres, studios, appartements ou mélange), leurs **locataires successifs**, les **versements de loyer**, les **retards**, les **reçus** et les **contrats de bail**. L'historique de chaque occupant est conservé après son départ.
 
-## Fonctionnalités
+- Backend : FastAPI + PostgreSQL (`backend/`)
+- Frontend : SvelteKit (`frontend/`)
+- Infrastructure : Docker, serveur sans Docker, sauvegardes, GitHub Actions (`infrastructure/`, `.github/`)
+- Documentation : `docs/`
 
-- **Connexion** (identifiants définis dans `backend/.env`) avec deux rôles : **super administrateur** (vous) et **administrateurs**.
-- **Super admin** : onglet « Administrateurs » (créer des admins avec leur mot de passe, réinitialiser un mot de passe, envoyer un lien par email, désactiver, supprimer) et **mot de passe oublié** par lien envoyé à votre email (`docs/ADMINISTRATION.md`).
-- **Tableau de bord** : immeubles, taux d'occupation, liste des retards de paiement avec lien d'appel direct.
-- **Immeuble** : création avec niveaux et chambres générés automatiquement (`A0` → chambres `A001`, `A002`…), puis correction à la main (ajouter un niveau, ajouter une chambre à un niveau).
-- **Chambre** : occupant actuel (nom, pièce d'identité, téléphone, proches à joindre), **personnes déclarées** vivant dans le logement, versements et solde, départ de l'occupant, **historique** des anciens occupants.
-- **Pièces d'identité** recto/verso en image ou PDF, stockées sur le disque du serveur **ou** sur Cloudflare R2 (voir `docs/STOCKAGE_ET_BACKUPS.md`).
-- **Locataires** : recherche par nom, n° de pièce ou téléphone, historique complet des séjours.
-- **Footer** avec page *Politique de confidentialité* (conservation des données après départ).
+## Documentation
 
-## Structure
-
-| Dossier | Contenu |
+| Pour qui | Document |
 |---|---|
-| `backend/` | API FastAPI + SQLAlchemy + PostgreSQL (`backend/README.md`) |
-| `frontend/` | Interface SvelteKit, SPA statique (`frontend/README.md`) |
-| `infrastructure/` | Docker dev/prod, serveur sans Docker, backups, déploiement |
-| `.github/workflows/` | CI/CD GitHub Actions |
-| `docs/` | Architecture, déploiement, stockage & backups, clauses de bail |
-| `uploads/` | Pièces d'identité en stockage local (non versionné) |
+| Gérants (administrateurs) | [docs/GUIDE_ADMINISTRATEUR.md](docs/GUIDE_ADMINISTRATEUR.md) |
+| Super administrateur et développeur | [docs/GUIDE_SUPER_ADMIN_DEVELOPPEUR.md](docs/GUIDE_SUPER_ADMIN_DEVELOPPEUR.md) |
+| Détails techniques | [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md), [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md), [docs/STOCKAGE_ET_BACKUPS.md](docs/STOCKAGE_ET_BACKUPS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-## Démarrage rapide (Docker)
+## Installation avec Docker (recommandé)
 
-```bash
-cp backend/.env.example backend/.env      # configuration de l'API
-cp frontend/.env.example frontend/.env    # configuration du frontend
-make dev            # API :8000, frontend :5173, Postgres :5432, emails de test :8025
-```
+**Prérequis** : Docker Desktop installé **et démarré** (la baleine doit indiquer « Engine running »), et Git.
 
-Sous Windows (PowerShell, sans `make`) :
+1. Récupérer le projet puis, à la racine, créer les fichiers de configuration :
+
+   ```powershell
+   Copy-Item backend\.env.example backend\.env
+   Copy-Item frontend\.env.example frontend\.env
+   ```
+   (Linux, macOS : `cp backend/.env.example backend/.env` puis `cp frontend/.env.example frontend/.env`.)
+
+2. Lancer toute l'application :
+
+   ```powershell
+   docker compose -f infrastructure/docker/docker-compose.dev.yml --env-file backend/.env up --build
+   ```
+   (avec `make` : `make dev`.)
+
+3. Attendre ces deux lignes dans le terminal, puis ouvrir le site :
+   - `Application startup complete` (l'API est prête) ;
+   - `Local: http://localhost:5173/` (le site est prêt).
+
+| Adresse | Contenu |
+|---|---|
+| http://localhost:5173 | l'application (identifiants : `ADMIN_USERNAME` et `ADMIN_PASSWORD` de `backend/.env`) |
+| http://localhost:8000/docs | la documentation interactive de l'API |
+| http://localhost:8025 | Mailpit : les emails de test (lien « mot de passe oublié ») |
+
+**Ce que Docker télécharge au premier lancement** (plusieurs centaines de Mo, de quelques minutes à une heure selon la connexion) : les images `postgres:16-alpine` (base de données), `python:3.12-slim` (API), `node:22-alpine` (site) et `axllent/mailpit` (emails de test), puis les paquets Python et Node du projet. Tout est gardé en cache : les lancements suivants prennent quelques secondes. Ne faites pas Ctrl+C pendant le premier téléchargement.
+
+**Arrêter** : `Ctrl+C`, puis `docker compose -f infrastructure/docker/docker-compose.dev.yml --env-file backend/.env down`. Les données sont conservées. Ajouter `-v` à `down` **supprime** aussi la base.
+
+### Connexion lente ou téléchargements qui échouent
+
+Lancez seulement la base et les emails dans Docker, et l'API depuis un environnement Python :
+
 ```powershell
-Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env
-docker compose -f infrastructure/docker/docker-compose.dev.yml --env-file backend/.env up --build
+docker compose -f infrastructure/docker/docker-compose.dev.yml --env-file backend/.env up db mailpit
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload
 ```
-Ouvrez http://localhost:5173 et connectez-vous avec `ADMIN_USERNAME` / `ADMIN_PASSWORD` de `backend/.env`. Des données de démonstration sont créées au premier lancement (`SEED_DEMO=false` pour les désactiver). Documentation interactive de l'API : http://localhost:8000/docs.
+Puis, dans un autre terminal : `cd frontend`, `npm install`, `npm run dev`. Détails dans `backend/README.md` et `frontend/README.md`.
 
-Sans Docker : voir `backend/README.md` et `frontend/README.md`.
+## Données de démonstration
 
-## Du POC à la production
+Au premier démarrage sur une base vide, 4 immeubles de Bafoussam sont créés (30 chambres, 20 studios, 15 appartements et un immeuble mixte), avec locataires, versements, retards et anciens occupants. Commandes :
 
-1. **POC (gratuit)** : Neon (base), Render ou Railway (API), Vercel/Netlify/Cloudflare Pages (frontend), Cloudflare R2 (pièces). Voir `docs/DEPLOIEMENT.md`.
-2. **Production (serveur)** : seules les variables changent (`DATABASE_URL` Neon → variables `POSTGRES_*`), avec Docker **ou** Postgres installé directement. Les deux fonctionnent.
-3. **CI/CD** : `git push` sur `main` → tests → redéploiement automatique (`.github/workflows/ci-cd.yml`).
+| Action | Docker | Environnement Python (dossier `backend`) |
+|---|---|---|
+| Remplir une base vide | `make seed` | `python -m app.cli seed` |
+| Tout effacer et recréer la démo | `make seed-reset` | `python -m app.cli seed --reset` |
+| Tout effacer (démo vide) | `make clear-data` | `python -m app.cli clear` |
 
-## À faire avant la vraie production
+Sans `make`, utilisez : `docker compose -f infrastructure/docker/docker-compose.dev.yml --env-file backend/.env exec backend python -m app.cli seed --reset`. Les comptes administrateurs ne sont jamais supprimés. Pour ne jamais créer la démo automatiquement, mettez `SEED_DEMO=false`.
 
-- Changer `SECRET_KEY`, `ADMIN_PASSWORD`, mettre `SEED_DEMO=false`.
-- Faire relire la politique de confidentialité et les clauses du bail (`docs/CLAUSES_CONTRAT.md`) par un juriste.
-- Mettre en place HTTPS et une sauvegarde planifiée (`docs/STOCKAGE_ET_BACKUPS.md`).
+## Déployer
+
+Voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : POC gratuit (Neon, Render, hébergeur statique, Cloudflare R2) puis production sur serveur avec ou sans Docker. À chaque `git push` sur `main`, GitHub Actions teste puis redéploie.
+
+## Hors périmètre (volontairement)
+
+- Tous les administrateurs voient tous les immeubles (pas de droits par immeuble).
+- Pas de relance automatique par SMS ou email : la relance WhatsApp est un lien à cliquer.
+
+## Avant la mise en production
+
+Dans `backend/.env` ou chez l'hébergeur : `SECRET_KEY` aléatoire, `ADMIN_PASSWORD` fort, `SUPERADMIN_EMAIL` valide, `SEED_DEMO=false`, `FRONTEND_URL` et `CORS_ORIGINS` avec l'adresse publique, emails par SMTP, sauvegarde planifiée. Faites relire par un juriste la politique de confidentialité et le modèle de contrat.
