@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { api, fmt, fdate, num, compo, today, downloadFile, waLink, TYPES, TYPES_PLURAL, TYPE_ORDER, TYPE_FIELD, COUNT_LABEL, RENT_LABEL, KINDS, STATUS } from '$lib/api.js';
   import Modal from '$lib/Modal.svelte';
+  import Switch from '$lib/Switch.svelte';
   import Breadcrumb from '$lib/Breadcrumb.svelte';
   import DonutChart from '$lib/DonutChart.svelte';
   import BarChart from '$lib/BarChart.svelte';
@@ -14,7 +15,7 @@
   let occ = [], occStatus = 'current', occQ = '', occErr = '', timer;
   let fill = blankFill();
   let level = null, newCode = '';
-  let info = { name: '', address: '' };
+  let info = { name: '', address: '', deposit_enabled: false };
 
   function blankFill() {
     return { code: '', chambres: 0, studios: 0, appartements: 0, rent_chambre: '', rent_studio: '', rent_appartement: '' };
@@ -35,7 +36,7 @@
     .filter((l) => typeFilter === 'all' || l.rooms.length);
 
   async function load() {
-    try { b = await api.get(`/api/buildings/${id}`); info = { name: b.name, address: b.address || '' }; }
+    try { b = await api.get(`/api/buildings/${id}`); info = { name: b.name, address: b.address || '', deposit_enabled: b.deposit_enabled }; }
     catch (e) { err = e.message; }
   }
   async function loadStats() {
@@ -69,7 +70,7 @@
   const addLevel = () => run(() => api.post(`/api/buildings/${id}/levels`, { code: fill.code, ...fillBody(fill) }));
   const addRooms = () => run(() => api.post(`/api/levels/${level.id}/rooms/batch`, fillBody(fill)));
   const rename = () => run(() => api.patch(`/api/levels/${level.id}`, { code: newCode }));
-  const saveInfo = () => run(() => api.patch(`/api/buildings/${id}`, { name: info.name, address: info.address }));
+  const saveInfo = () => run(() => api.patch(`/api/buildings/${id}`, { name: info.name, address: info.address, deposit_enabled: info.deposit_enabled }));
   async function delLevel() {
     if (!confirm(`Supprimer le niveau ${level.code} et ses logements ?`)) return;
     await run(() => api.del(`/api/levels/${level.id}`));
@@ -80,7 +81,7 @@
   <Breadcrumb items={[{ label: 'Tableau de bord', href: '/' }, { label: b.name }]} />
   <div class="row between" style="margin-bottom:1rem">
     <div>
-      <h1 style="margin-bottom:.2rem">{b.name} <span class="badge kind">{KINDS[b.kind]}</span></h1>
+      <h1 style="margin-bottom:.2rem">{b.name} <span class="badge kind">{KINDS[b.kind]}</span> {#if b.deposit_enabled}<span class="badge kind">Avec caution</span>{/if}</h1>
       <div class="muted">{b.address || 'Adresse non renseignée'}</div>
     </div>
     <div class="row">
@@ -101,6 +102,7 @@
         <div class="stat"><b>{stats.occupied} sur {stats.rooms}</b>logements occupés<small>{stats.free} libre{stats.free > 1 ? 's' : ''}</small></div>
         <div class="stat"><b>{stats.tenants}</b>locataire{stats.tenants > 1 ? 's' : ''} actuel{stats.tenants > 1 ? 's' : ''}<small>{stats.people} personne{stats.people > 1 ? 's' : ''} au total, avec les occupants déclarés</small></div>
         <div class="stat"><b>{fmt(stats.collected_month)}</b>encaissés ce mois<small>sur {fmt(stats.expected_month)} de loyers attendus</small></div>
+        {#if stats.deposit_enabled}<div class="stat"><b>{fmt(stats.deposits_held)}</b>de cautions détenues<small>versées par les locataires actuels</small></div>{/if}
         <div class="stat" class:alert={stats.late.length}><b>{stats.late.length}</b>retard{stats.late.length > 1 ? 's' : ''} de paiement<small>{fmt(stats.balance_total)} restent dus</small></div>
       </div>
 
@@ -254,6 +256,7 @@
     <form on:submit|preventDefault={saveInfo}>
       <div class="field"><label for="in">Nom</label><input id="in" bind:value={info.name} required /></div>
       <div class="field"><label for="ia">Ville et quartier</label><input id="ia" bind:value={info.address} placeholder="Bafoussam, Baleng II" /></div>
+      <Switch bind:checked={info.deposit_enabled} label="Cet immeuble demande une caution aux locataires" hint="Désactiver ne supprime pas les cautions déjà enregistrées : elles restent visibles pour les occupants concernés." />
       {#if formErr}<div class="err">{formErr}</div>{/if}
       <div class="actions"><button type="button" class="ghost" on:click={() => (modal = null)}>Annuler</button><button disabled={busy}>Enregistrer</button></div>
     </form>

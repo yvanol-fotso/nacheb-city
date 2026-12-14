@@ -22,6 +22,8 @@ BUILDINGS = [
     {"name": "Complexe Baleng II", "address": "Bafoussam, Baleng II", "rents": {"chambre": 28000, "studio": 50000, "appartement": 110000},
      "levels": [("M0", {"chambre": 5, "studio": 1}), ("M1", {"chambre": 5, "appartement": 1}),
                 ("M2", {"appartement": 3, "chambre": 1, "studio": 1})]},
+    {"name": "Résidence Les Orchidées", "address": "Bafoussam, Kamkop", "deposit": True, "rents": {"studio": 60000, "appartement": 130000},
+     "levels": [(f"C{i}", {"studio": 2, "appartement": 1}) for i in range(4)]},
 ]
 FIRST_NAMES = ["Jean", "Paul", "Aïcha", "Carine", "Brice", "Mireille", "Serge", "Estelle", "Hervé", "Nadine", "Alain", "Sandrine",
                "Patrick", "Flore", "Landry", "Josiane", "Cédric", "Rose", "Martial", "Laure", "Boris", "Clarisse", "Ibrahim", "Fatou"]
@@ -104,12 +106,12 @@ class _Factory:
             day = min(day, self.today.day)
         o.payments.append(Payment(amount=amount, paid_on=date(y, m, day), period=f"{y}-{m:02d}", method=r.choice(METHODS), recorded_by="admin_demo"))
 
-    def current_stay(self, room: Room) -> Occupancy:
+    def current_stay(self, room: Room, deposit_on: bool) -> Occupancy:
         r = self.rng
         k = r.randint(1, 11)
         start = _month_shift(self.today, k).replace(day=r.randint(1, 5))
         rent = room.monthly_rent
-        o = Occupancy(room=room, tenant=self.tenant(), start_date=start, monthly_rent=rent, deposit=rent if r.random() < 0.7 else 0)
+        o = Occupancy(room=room, tenant=self.tenant(), start_date=start, monthly_rent=rent, deposit=rent if deposit_on else 0)
         raise_from = None
         if k >= 5 and r.random() < 0.15:
             raise_from = _month_shift(start, -3)
@@ -130,13 +132,13 @@ class _Factory:
             o.payments.append(Payment(amount=rent, paid_on=self.today, period=f"{ny}-{nm:02d}", method="Espèces", recorded_by="admin_demo"))
         return o
 
-    def former_stay(self, room: Room, current_start: date | None) -> Occupancy:
+    def former_stay(self, room: Room, current_start: date | None, deposit_on: bool) -> Occupancy:
         r = self.rng
         end = (current_start - timedelta(days=r.randint(3, 20))) if current_start else self.today - timedelta(days=r.randint(20, 200))
         start = end - timedelta(days=r.randint(60, 180))
         rent = room.monthly_rent
-        o = Occupancy(room=room, tenant=self.tenant(), start_date=start, end_date=end, monthly_rent=rent, deposit=rent,
-                      keys_returned=True, deposit_refunded=rent, exit_note="Logement rendu en bon état")
+        o = Occupancy(room=room, tenant=self.tenant(), start_date=start, end_date=end, monthly_rent=rent, deposit=rent if deposit_on else 0,
+                      keys_returned=True, deposit_refunded=rent if deposit_on else 0, exit_note="Logement rendu en bon état")
         for y, m in _months(start, end):
             self.payment(o, y, m, rent)
         return o
@@ -147,7 +149,8 @@ def seed_demo(db):
         return
     f = _Factory()
     for spec in BUILDINGS:
-        b = Building(name=spec["name"], address=spec["address"])
+        deposit_on = spec.get("deposit", False)
+        b = Building(name=spec["name"], address=spec["address"], deposit_enabled=deposit_on)
         for code, counts in spec["levels"]:
             lv = Level(code=code)
             n = 1
@@ -160,9 +163,9 @@ def seed_demo(db):
         db.flush()
         for lv in b.levels:
             for room in lv.rooms:
-                cur = f.current_stay(room) if f.rng.random() < OCCUPANCY_RATE[room.type] else None
+                cur = f.current_stay(room, deposit_on) if f.rng.random() < OCCUPANCY_RATE[room.type] else None
                 if cur:
                     db.add(cur)
                 if f.rng.random() < 0.3:
-                    db.add(f.former_stay(room, cur.start_date if cur else None))
+                    db.add(f.former_stay(room, cur.start_date if cur else None, deposit_on))
     db.commit()

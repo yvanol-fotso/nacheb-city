@@ -176,7 +176,7 @@ def test_mixed_levels_and_departure():
 def test_receipt_report_audit_and_deposit():
     with TestClient(app):
         c = client()
-        bid = c.post("/api/buildings", json={"name": "Caisse", "address": "Bafoussam", "rent_chambre": 20000,
+        bid = c.post("/api/buildings", json={"name": "Caisse", "address": "Bafoussam", "rent_chambre": 20000, "deposit_enabled": True,
                                              "groups": [{"prefix": "K", "count": 1, "chambres": 1}]}).json()["id"]
         rid = c.get(f"/api/buildings/{bid}").json()["levels"][0]["rooms"][0]["id"]
         oid = c.post(f"/api/rooms/{rid}/occupancies", json={
@@ -248,6 +248,8 @@ def test_seed_and_clear():
         assert kinds["Résidence Horizon"] == ("studio", 20)
         assert kinds["Villa Les Cèdres"] == ("appartement", 15)
         assert kinds["Complexe Baleng II"][0] == "mixte"
+        assert kinds["Résidence Les Orchidées"] == ("mixte", 12)
+        assert {i["name"] for i in items if i["deposit_enabled"]} == {"Résidence Les Orchidées"}
         assert any(i["late"] for i in items) and any(i["collected_month"] for i in items)
         st = c.get(f"/api/buildings/{items[0]['id']}/stats").json()
         assert len(st["months"]) == 6 and st["rooms"] == 30 and sum(st["status"].values()) == 30
@@ -255,3 +257,27 @@ def test_seed_and_clear():
         with SessionLocal() as db:
             clear_data(db)
         assert c.get("/api/dashboard").json()["buildings"] == []
+
+
+def test_deposit_toggle():
+    with TestClient(app):
+        c = client()
+        bid = c.post("/api/buildings", json={"name": "SansCaution", "rent_chambre": 20000,
+                                             "groups": [{"prefix": "S", "count": 1, "chambres": 2}]}).json()["id"]
+        rooms = c.get(f"/api/buildings/{bid}").json()["levels"][0]["rooms"]
+        assert c.get(f"/api/buildings/{bid}").json()["deposit_enabled"] is False
+        body = {"tenant": {"full_name": "Dina Sans", "id_number": "T-DEP-1", "contacts": [{"name": "Père", "phone": "699"}]},
+                "start_date": date.today().isoformat(), "monthly_rent": 20000, "deposit": 20000}
+        oid = c.post(f"/api/rooms/{rooms[0]['id']}/occupancies", json=body).json()["id"]
+        assert c.get(f"/api/rooms/{rooms[0]['id']}").json()["current"]["deposit"] == 0
+        assert c.patch(f"/api/occupancies/{oid}", json={"deposit": 5000}).status_code == 200
+        assert c.get(f"/api/rooms/{rooms[0]['id']}").json()["current"]["deposit"] == 0
+        assert c.get(f"/api/rooms/{rooms[0]['id']}").json()["room"]["deposit_enabled"] is False
+        assert c.patch(f"/api/buildings/{bid}", json={"deposit_enabled": True}).status_code == 200
+        body["tenant"] = {"full_name": "Eric Avec", "id_number": "T-DEP-2", "contacts": [{"name": "Mère", "phone": "698"}]}
+        oid2 = c.post(f"/api/rooms/{rooms[1]['id']}/occupancies", json=body).json()["id"]
+        assert c.get(f"/api/rooms/{rooms[1]['id']}").json()["current"]["deposit"] == 20000
+        st = c.get(f"/api/buildings/{bid}/stats").json()
+        assert st["deposit_enabled"] is True and st["deposits_held"] == 20000
+        assert c.post(f"/api/occupancies/{oid2}/checkout", json={"deposit_refunded": 99999}).status_code == 200
+        assert c.get(f"/api/rooms/{rooms[1]['id']}").json()["history"][0]["deposit_refunded"] == 20000

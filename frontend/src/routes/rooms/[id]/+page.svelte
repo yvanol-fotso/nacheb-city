@@ -18,6 +18,7 @@
   let stay = { start_date: '', monthly_rent: 0, deposit: 0, notes: '' };
   let leave = { end_date: today(), keys_returned: true, exit_note: '', deposit_refunded: 0 };
   let settle = null;
+  let refundTouched = false;
   let rent = { amount: '', effective_month: nextMonth() };
   let owner = { name: '', id_number: '', phone: '', place: '' };
 
@@ -38,6 +39,7 @@
       d = await api.get(`/api/rooms/${id}`);
       edit = { type: d.room.type, monthly_rent: d.room.monthly_rent, code: d.room.code };
       if (!f.monthly_rent) f.monthly_rent = d.room.monthly_rent;
+      if (d.room.deposit_enabled && !f.deposit) f.deposit = d.room.monthly_rent;
       if (d.current && !pay.amount) pay.amount = d.current.monthly_rent;
     } catch (e) { err = e.message; }
   }
@@ -92,9 +94,14 @@
     } catch (e) { err = e.message; busy = false; }
   }
   async function loadSettle() {
-    try { settle = await api.get(`/api/occupancies/${d.current.id}/settlement?end_date=${leave.end_date}`); } catch (e) { err = e.message; }
+    try {
+      settle = await api.get(`/api/occupancies/${d.current.id}/settlement?end_date=${leave.end_date}`);
+      if (settle.deposit && !refundTouched) leave.deposit_refunded = suggested(settle);
+    } catch (e) { err = e.message; }
   }
+  const suggested = (s) => Math.max(0, s.deposit - Math.max(0, s.balance));
   async function openLeave() {
+    refundTouched = false;
     leave = { end_date: today(), keys_returned: true, exit_note: '', deposit_refunded: 0 };
     settle = null; modal = 'leave';
     await loadSettle();
@@ -114,7 +121,7 @@
 
   function checkIn() {
     run(async () => {
-      const common = { start_date: f.start_date, monthly_rent: +f.monthly_rent, deposit: +f.deposit || 0, notes: f.notes || null, co_occupants: f.co.filter((c) => c.full_name) };
+      const common = { start_date: f.start_date, monthly_rent: +f.monthly_rent, deposit: d.room.deposit_enabled ? +f.deposit || 0 : 0, notes: f.notes || null, co_occupants: f.co.filter((c) => c.full_name) };
       const body = existing
         ? { ...common, tenant_id: existing.id }
         : { ...common, tenant: { full_name: f.full_name, id_number: f.id_number, id_type: f.id_type, phone: f.phone || null, whatsapp: (f.sameWa ? f.phone : f.whatsapp) || null, nationality: f.nationality, contacts: [f.c1, f.c2].filter((c) => c.name && c.phone) } };
@@ -163,7 +170,7 @@
           <div>Tél. : {#if o.tenant.phone}<a href={`tel:${o.tenant.phone}`}>{o.tenant.phone}</a>{:else}—{/if}</div>
           <div>WhatsApp : {#if o.tenant.whatsapp}<a href={waLink(o.tenant.whatsapp, '')} target="_blank" rel="noopener">{o.tenant.whatsapp}</a>{:else}—{/if}</div>
           <div>Entrée le {fdate(o.start_date)}, loyer actuel {fmt(o.monthly_rent)}{#if o.rent_changes.length} <span class="muted small">(à l'entrée : {fmt(o.initial_rent)})</span>{/if}</div>
-          {#if o.deposit}<div class="small muted">Caution : {fmt(o.deposit)}</div>{/if}
+          {#if d.room.deposit_enabled || o.deposit}<div class="small muted">Caution : {o.deposit ? fmt(o.deposit) : 'aucune'}</div>{/if}
           {#if o.notes}<div class="small muted">{o.notes}</div>{/if}
           <div style="margin-top:.5rem">
             {#each o.tenant.documents.filter((x, i, a) => a.findIndex((y) => y.side === x.side) === i) as doc}
@@ -252,7 +259,7 @@
       <div class="grid g2">
         <div class="field"><label for="fd">Date d'entrée</label><input id="fd" type="date" bind:value={f.start_date} required /></div>
         <div class="field"><label for="fr">Loyer mensuel (FCFA)</label><input id="fr" type="number" min="0" bind:value={f.monthly_rent} required /></div>
-        <div class="field"><label for="fc">Caution (FCFA)</label><input id="fc" type="number" min="0" bind:value={f.deposit} /></div>
+        {#if d.room.deposit_enabled}<div class="field"><label for="fc">Caution (FCFA)</label><input id="fc" type="number" min="0" bind:value={f.deposit} /></div>{/if}
       </div>
       {#if !existing}
         <h3>Proches à joindre (au moins un)</h3>
@@ -307,7 +314,7 @@
       <div class="grid g2">
         <div class="field"><label for="s1">Date d'entrée</label><input id="s1" type="date" bind:value={stay.start_date} required /></div>
         <div class="field"><label for="s2">Loyer à l'entrée, pour corriger une erreur (FCFA)</label><input id="s2" type="number" min="0" bind:value={stay.monthly_rent} required /></div>
-        <div class="field"><label for="s3">Caution (FCFA)</label><input id="s3" type="number" min="0" bind:value={stay.deposit} /></div>
+        {#if d.room.deposit_enabled}<div class="field"><label for="s3">Caution (FCFA)</label><input id="s3" type="number" min="0" bind:value={stay.deposit} /></div>{/if}
       </div>
       <div class="field"><label for="s4">Notes</label><textarea id="s4" rows="2" bind:value={stay.notes}></textarea></div>
       <div class="actions"><button type="button" class="ghost" on:click={() => (modal = null)}>Annuler</button><button disabled={busy}>Enregistrer</button></div>
@@ -329,11 +336,11 @@
             {:else if settle.balance < 0}<span class="badge occupee">Trop-perçu : {fmt(-settle.balance)}</span>
             {:else}<span class="badge occupee">Compte soldé</span>{/if}
           </div>
-          {#if settle.deposit}<div class="small muted" style="margin-top:.4rem">Caution versée : {fmt(settle.deposit)}, à restituer selon l'état des lieux.</div>{/if}
+          {#if settle.deposit}<div class="small muted" style="margin-top:.4rem">Caution versée : {fmt(settle.deposit)}. Montant conseillé à restituer : <b>{fmt(suggested(settle))}</b> (la caution moins les loyers impayés).</div>{/if}
           <div class="small muted" style="margin-top:.4rem">Chaque mois commencé est compté en entier.</div>
         </div>
       {/if}
-      {#if settle?.deposit}<div class="field"><label for="l3">Caution restituée (FCFA)</label><input id="l3" type="number" min="0" max={settle.deposit} bind:value={leave.deposit_refunded} /></div>{/if}
+      {#if settle?.deposit}<div class="field"><label for="l3">Caution restituée (FCFA)</label><input id="l3" type="number" min="0" max={settle.deposit} bind:value={leave.deposit_refunded} on:input={() => (refundTouched = true)} /></div>{/if}
       <label style="display:flex;gap:.5rem;align-items:center;color:var(--ink);font-size:1rem"><input type="checkbox" style="width:auto" bind:checked={leave.keys_returned} /> Les clés ont été remises</label>
       <div class="field" style="margin-top:.7rem"><label for="l2">Motif, état des lieux (facultatif)</label><textarea id="l2" rows="2" bind:value={leave.exit_note}></textarea></div>
       <p class="muted small">Le logement redevient libre. L'historique de cet occupant reste consultable.</p>

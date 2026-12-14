@@ -11,6 +11,9 @@ Immeuble → Niveaux (`A0…An`, `B0…`, `AP0…`) → Logements. Le code d'un 
 ## Loyers
 Chaque séjour a un loyer d'entrée et, au besoin, des changements datés par mois. Le dû de chaque mois est calculé avec le loyer en vigueur ce mois-là : augmenter le loyer ne modifie jamais les mois passés.
 
+## Caution
+La caution est un réglage de l'immeuble (`deposit_enabled`, désactivé par défaut). Désactivée, le champ n'est ni demandé ni affiché, et le serveur ignore toute valeur reçue. Activée, le formulaire d'entrée propose la caution (un mois de loyer par défaut), le départ propose la caution restituée (limitée à la caution versée) et le contrat comporte l'article correspondant.
+
 ## Départ d'un occupant
 Libérer un logement renseigne la date de sortie, la remise des clés et une note. Le solde à la sortie compte chaque mois commencé en entier (du mois d'entrée au mois de départ). Un départ enregistré par erreur peut être annulé tant que le logement n'a pas de nouvel occupant. Deux séjours d'un même logement ne peuvent pas se chevaucher.
 

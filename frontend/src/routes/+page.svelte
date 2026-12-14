@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, fmt, num, compo, KINDS, TYPES_PLURAL, TYPE_ORDER, TYPE_FIELD, COUNT_LABEL, RENT_LABEL, DEFAULT_PREFIX } from '$lib/api.js';
   import Modal from '$lib/Modal.svelte';
+  import Switch from '$lib/Switch.svelte';
 
   let data = null, err = '';
   let open = false, busy = false, formErr = '';
@@ -15,7 +16,7 @@
   }
   function reset() {
     kind = 'chambre';
-    form = { name: '', address: '', rent_chambre: '', rent_studio: '', rent_appartement: '', groups: [group('chambre')] };
+    form = { name: '', address: '', deposit_enabled: false, rent_chambre: '', rent_studio: '', rent_appartement: '', groups: [group('chambre')] };
   }
   reset();
   $: visible = kind === 'mixte' ? TYPE_ORDER : [kind];
@@ -35,7 +36,7 @@
     formErr = ''; busy = true;
     try {
       const { id } = await api.post('/api/buildings', {
-        name: form.name, address: form.address || null,
+        name: form.name, address: form.address || null, deposit_enabled: form.deposit_enabled,
         rent_chambre: num(form.rent_chambre), rent_studio: num(form.rent_studio), rent_appartement: num(form.rent_appartement),
         groups: form.groups.map((g) => ({ prefix: g.prefix, count: +g.count, start: +g.start, chambres: +g.chambres || 0, studios: +g.studios || 0, appartements: +g.appartements || 0 }))
       });
@@ -61,7 +62,7 @@
         <a class="panel bcard" href={`/buildings/${b.id}`}>
           <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:.5rem"><h3 style="margin:0">{b.name}</h3><span class="badge kind" style="white-space:nowrap">{KINDS[b.kind]}</span></div>
           <div class="muted small">{b.address || 'Adresse non renseignée'}</div>
-          <div class="small" style="margin:.6rem 0 .4rem">{compo(b.by_type) || 'Aucun logement'}</div>
+          <div class="small" style="margin:.6rem 0 .4rem">{compo(b.by_type) || 'Aucun logement'}{#if b.deposit_enabled}<span class="muted">, caution demandée</span>{/if}</div>
           <div class="meter" role="img" aria-label={`${pct(b)} % des logements sont occupés`}><span style={`width:${pct(b)}%`}></span></div>
           <p class="small" style="margin:.3rem 0 .7rem">{b.occupied} logement{b.occupied > 1 ? 's' : ''} occupé{b.occupied > 1 ? 's' : ''} sur {b.rooms}</p>
           <div class="row between small">
@@ -99,6 +100,7 @@
     <form on:submit|preventDefault={create}>
       <div class="field"><label for="n">Nom de l'immeuble</label><input id="n" bind:value={form.name} required /></div>
       <div class="field"><label for="a">Ville et quartier</label><input id="a" bind:value={form.address} placeholder="Bafoussam, Baleng II" /></div>
+      <Switch bind:checked={form.deposit_enabled} label="Cet immeuble demande une caution aux locataires" hint="Activé : un champ « Caution » apparaît quand vous enregistrez un locataire. Désactivé : aucune caution n'est demandée ni affichée dans cet immeuble." />
 
       <h3>Type de logements</h3>
       <div class="seg" role="group" aria-label="Type de logements" style="margin-bottom:.8rem">

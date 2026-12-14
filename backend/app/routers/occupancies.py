@@ -97,7 +97,7 @@ def room_detail(rid: int, db: Session = Depends(get_db)):
     return {
         "room": {"id": room.id, "code": room.code, "type": room.type, "monthly_rent": room.monthly_rent, "notes": room.notes,
                  "level_code": room.level.code, "building_id": room.level.building_id, "building_name": room.level.building.name,
-                 "address": room.level.building.address,
+                 "address": room.level.building.address, "deposit_enabled": room.level.building.deposit_enabled,
                  "owner": {"name": room.level.building.owner_name, "id_number": room.level.building.owner_id, "phone": room.level.building.owner_phone},
                  "can_delete": not room.occupancies},
         "current": occ_out(cur) if cur else None,
@@ -128,7 +128,8 @@ def check_in(rid: int, p: CheckIn, db: Session = Depends(get_db), user: AdminUse
         tenant.contacts.extend(Contact(**c.model_dump()) for c in t.contacts)
     else:
         raise HTTPException(422, "Renseignez le locataire (tenant ou tenant_id)")
-    occ = Occupancy(room=room, tenant=tenant, start_date=p.start_date, monthly_rent=p.monthly_rent, deposit=p.deposit, notes=p.notes)
+    deposit = p.deposit if room.level.building.deposit_enabled else 0
+    occ = Occupancy(room=room, tenant=tenant, start_date=p.start_date, monthly_rent=p.monthly_rent, deposit=deposit, notes=p.notes)
     occ.co_occupants = [CoOccupant(**c.model_dump()) for c in p.co_occupants]
     db.add(occ)
     record(db, user, "Entrée", f"{tenant.full_name}, {room.level.building.name} {room.code}, loyer {amount(p.monthly_rent)}")
@@ -140,6 +141,8 @@ def check_in(rid: int, p: CheckIn, db: Session = Depends(get_db), user: AdminUse
 def patch_occ(oid: int, p: OccPatch, db: Session = Depends(get_db), user: AdminUser = Depends(current_admin)):
     o = _get(db, Occupancy, oid)
     data = p.model_dump(exclude_unset=True)
+    if not o.room.level.building.deposit_enabled:
+        data.pop("deposit", None)
     if data.get("start_date"):
         if o.end_date and data["start_date"] > o.end_date:
             raise HTTPException(422, "La date d'entrée est après la date de sortie")
@@ -172,7 +175,7 @@ def check_out(oid: int, p: CheckOut, db: Session = Depends(get_db), user: AdminU
     o.end_date = end
     o.keys_returned = p.keys_returned
     o.exit_note = p.exit_note
-    o.deposit_refunded = p.deposit_refunded
+    o.deposit_refunded = min(p.deposit_refunded, o.deposit)
     record(db, user, "Départ", f"{o.tenant.full_name}, {o.room.level.building.name} {o.room.code}, le {end.strftime('%d/%m/%Y')}")
     db.commit()
     return {"ok": True}
@@ -197,7 +200,7 @@ def reopen(oid: int, db: Session = Depends(get_db), user: AdminUser = Depends(cu
 def occupancy_detail(oid: int, db: Session = Depends(get_db)):
     o = _get(db, Occupancy, oid)
     b = o.room.level.building
-    return {**occ_out(o), "address": b.address, "room_type": o.room.type,
+    return {**occ_out(o), "address": b.address, "room_type": o.room.type, "deposit_enabled": b.deposit_enabled,
             "owner": {"name": b.owner_name, "id_number": b.owner_id, "phone": b.owner_phone}}
 
 

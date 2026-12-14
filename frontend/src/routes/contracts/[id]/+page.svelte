@@ -10,6 +10,8 @@
     try { o = await api.get(`/api/occupancies/${$page.params.id}`); } catch (e) { err = e.message; }
   });
   const blank = '.......................';
+  $: showDeposit = o && (o.deposit_enabled || o.deposit > 0);
+  $: n = showDeposit ? 1 : 0;
 </script>
 
 {#if err}<div class="err">{err}</div>{:else if !o}<p class="muted">Chargement…</p>{:else}
@@ -39,19 +41,21 @@
     <h2>Article 4 : loyer</h2>
     <p>Le loyer mensuel est fixé à <b>{fmt(o.initial_rent)}</b>, payable d'avance chaque mois contre remise d'un reçu. Toute modification du loyer est notifiée par écrit au preneur et ne s'applique qu'aux mois à venir.</p>
 
-    <h2>Article 5 : caution</h2>
-    <p>{#if o.deposit}Le preneur verse une caution de <b>{fmt(o.deposit)}</b>. Elle lui est restituée à son départ, après état des lieux, déduction faite des loyers impayés et des réparations locatives éventuelles.{:else}Aucune caution n'est versée.{/if}</p>
+    {#if showDeposit}
+      <h2>Article 5 : caution</h2>
+      <p>{#if o.deposit}Le preneur verse une caution de <b>{fmt(o.deposit)}</b>. Elle lui est restituée à son départ, après état des lieux, déduction faite des loyers impayés et des réparations locatives éventuelles.{:else}Aucune caution n'est versée.{/if}</p>
+    {/if}
 
-    <h2>Article 6 : occupants</h2>
+    <h2>Article {5 + n} : occupants</h2>
     <p>Le logement est occupé par le preneur{#if o.co_occupants.length} et par les personnes déclarées suivantes : {o.co_occupants.map((c) => c.full_name + (c.relation ? ` (${c.relation})` : '')).join(', ')}{:else}, sans autre personne déclarée{/if}. Toute autre personne qui viendrait y vivre doit être déclarée au préalable au bailleur.</p>
 
-    <h2>Article 7 : obligations du preneur</h2>
+    <h2>Article {6 + n} : obligations du preneur</h2>
     <p>Le preneur s'engage à payer son loyer aux échéances, à user paisiblement du logement, à l'entretenir, à ne réaliser aucun travaux sans l'accord du bailleur et à restituer les clés à son départ.</p>
 
-    <h2>Article 8 : personnes à joindre</h2>
+    <h2>Article {7 + n} : personnes à joindre</h2>
     <p>{#each o.tenant.contacts as c, i}{i ? ' ; ' : ''}{c.name}{c.relation ? ` (${c.relation})` : ''}, {c.phone}{:else}Non renseignées{/each}.</p>
 
-    <h2>Article 9 : données personnelles</h2>
+    <h2>Article {8 + n} : données personnelles</h2>
     <p>Le preneur est informé que ses informations d'identité, celles de ses proches et des personnes déclarées, ses dates d'entrée et de sortie et l'historique de ses versements sont enregistrés et conservés par le bailleur ({APP_NAME}), y compris après son départ, afin d'assurer la traçabilité des occupations et des paiements. Il y consent en signant ce contrat.</p>
 
     <p style="margin-top:1.5rem">Fait en deux exemplaires, à {place || blank}, le {fdate(o.start_date)}.</p>

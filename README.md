@@ -11,7 +11,8 @@ Application d'administration, utilisable sur ordinateur, tablette et téléphone
 
 | Pour qui | Document |
 |---|---|
-| Gérants (administrateurs) | [docs/GUIDE_ADMINISTRATEUR.md](docs/GUIDE_ADMINISTRATEUR.md) |
+| Propriétaire et gérants (à remettre au client) | [docs/Guide-utilisation-Nacheb-City.pdf](docs/Guide-utilisation-Nacheb-City.pdf), version Markdown : [docs/GUIDE_ADMINISTRATEUR.md](docs/GUIDE_ADMINISTRATEUR.md) |
+| Infrastructure, coûts et offre commerciale | [docs/Documentation-infrastructure-Nacheb-City.pdf](docs/Documentation-infrastructure-Nacheb-City.pdf) |
 | Super administrateur et développeur | [docs/GUIDE_SUPER_ADMIN_DEVELOPPEUR.md](docs/GUIDE_SUPER_ADMIN_DEVELOPPEUR.md) |
 | Détails techniques | [backend/README.md](backend/README.md), [frontend/README.md](frontend/README.md), [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md), [docs/STOCKAGE_ET_BACKUPS.md](docs/STOCKAGE_ET_BACKUPS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
@@ -64,7 +65,7 @@ Puis, dans un autre terminal : `cd frontend`, `npm install`, `npm run dev`. Dét
 
 ## Données de démonstration
 
-Au premier démarrage sur une base vide, 4 immeubles de Bafoussam sont créés (30 chambres, 20 studios, 15 appartements et un immeuble mixte), avec locataires, versements, retards et anciens occupants. Commandes :
+Au premier démarrage sur une base vide, 5 immeubles de Bafoussam sont créés (30 chambres, 20 studios, 15 appartements, un immeuble mixte, et un immeuble mixte avec caution), avec locataires, versements, retards et anciens occupants. Commandes :
 
 | Action | Docker | Environnement Python (dossier `backend`) |
 |---|---|---|
@@ -80,6 +81,7 @@ Voir [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) : POC gratuit (Neon, Render, hé
 
 ## Hors périmètre (volontairement)
 
+- La caution est activable immeuble par immeuble (interrupteur à la création ou dans « Modifier l'immeuble ») : désactivée, elle n'apparaît nulle part.
 - Tous les administrateurs voient tous les immeubles (pas de droits par immeuble).
 - Pas de relance automatique par SMS ou email : la relance WhatsApp est un lien à cliquer.
 

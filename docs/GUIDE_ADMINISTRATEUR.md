@@ -46,12 +46,24 @@ L'onglet **Vue d'ensemble** montre, pour cet immeuble seulement :
 Sur le tableau de bord, cliquez sur **Ajouter un immeuble**.
 
 1. Donnez le nom et « Ville et quartier ».
-2. Choisissez le type de logements : **Chambres**, **Studios**, **Appartements** ou **Mixte** (les libellés changent selon votre choix).
-3. Indiquez les loyers.
-4. Décrivez les niveaux : un **préfixe** (par exemple A), le **nombre de niveaux** et le **nombre de logements par niveau**. Exemple : préfixe A, 3 niveaux, 5 chambres donne les niveaux A0, A1, A2 et les chambres A001 à A005, A101 à A105, etc.
-5. Si un niveau est différent des autres, cliquez sur **Ajouter un groupe de niveaux**.
+2. Activez l'interrupteur **Cet immeuble demande une caution aux locataires** seulement si c'est le cas (voir plus bas).
+3. Choisissez le type de logements : **Chambres**, **Studios**, **Appartements** ou **Mixte** (les libellés changent selon votre choix).
+4. Indiquez les loyers.
+5. Décrivez les niveaux : un **préfixe** (par exemple A), le **nombre de niveaux** et le **nombre de logements par niveau**. Exemple : préfixe A, 3 niveaux, 5 chambres donne les niveaux A0, A1, A2 et les chambres A001 à A005, A101 à A105, etc.
+6. Si un niveau est différent des autres, cliquez sur **Ajouter un groupe de niveaux**.
 
 ![Ajouter un immeuble](captures/04-ajouter-immeuble.png)
+
+### Avec ou sans caution
+
+Tous les immeubles ne demandent pas de caution : elle se règle **immeuble par immeuble**.
+
+- **Désactivée** (par défaut) : le champ « Caution » n'existe nulle part dans l'immeuble (ni à l'arrivée, ni au départ, ni dans le contrat).
+- **Activée** : le champ **Caution** apparaît à l'enregistrement d'un locataire (prérempli avec un mois de loyer), puis au départ pour noter la caution restituée. Le contrat comporte un article « caution » et la vue d'ensemble affiche les **cautions détenues**.
+
+Pour changer plus tard : **Modifier l'immeuble**, puis l'interrupteur. Les cautions déjà enregistrées ne sont pas supprimées.
+
+![Modifier l'immeuble](captures/22-modifier-immeuble.png)
 
 ## 5. Les logements d'un immeuble
 
@@ -73,7 +85,11 @@ Ouvrez un logement **libre**, puis remplissez « Enregistrer un nouvel occupant 
 - **Personnes qui vivront avec lui** : déclarez chacune. Toute personne qui vit dans le logement doit être déclarée.
 - Joignez le **recto et le verso** de la pièce d'identité (image ou PDF).
 
-![Nouvel occupant](captures/15-logement-libre.png)
+Si l'immeuble demande une caution, le champ **Caution** apparaît (prérempli avec un mois de loyer) :
+
+![Nouvel occupant, immeuble sans caution](captures/15-logement-libre.png)
+
+![Nouvel occupant, immeuble avec caution](captures/20-logement-libre-caution.png)
 
 ## 7. Suivre un occupant
 
@@ -107,7 +123,13 @@ Le contrat est un modèle : faites-le relire par un juriste avant de l'utiliser.
 
 Bouton **Libérer le logement** : choisissez la date de départ. L'écran calcule ce qui reste à payer (chaque mois commencé est compté en entier), permet de noter la **remise des clés**, la **caution restituée** et une remarque sur l'état des lieux. Le logement redevient libre ; l'historique de l'occupant reste consultable.
 
-![Libérer le logement](captures/10-liberer-logement.png)
+**Immeuble sans caution** : pas de champ caution.
+
+![Libérer le logement, sans caution](captures/10-liberer-logement.png)
+
+**Immeuble avec caution** : l'écran propose un montant à restituer (la caution moins les loyers impayés), modifiable.
+
+![Libérer le logement, avec caution](captures/21-liberer-logement-caution.png)
 
 Un départ enregistré par erreur s'annule avec **Annuler ce départ**, tant qu'un nouvel occupant n'est pas arrivé.
 

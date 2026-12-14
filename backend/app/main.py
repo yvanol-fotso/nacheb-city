@@ -26,7 +26,7 @@ MIGRATIONS = {
     "occupancies": {"exit_note": "TEXT", "keys_returned": "BOOLEAN NOT NULL DEFAULT FALSE", "deposit_refunded": "INTEGER NOT NULL DEFAULT 0"},
     "payments": {"recorded_by": "VARCHAR(100)"},
     "tenants": {"whatsapp": "VARCHAR(40)"},
-    "buildings": {"owner_name": "VARCHAR(200)", "owner_id": "VARCHAR(80)", "owner_phone": "VARCHAR(40)"},
+    "buildings": {"owner_name": "VARCHAR(200)", "owner_id": "VARCHAR(80)", "owner_phone": "VARCHAR(40)", "deposit_enabled": "BOOLEAN NOT NULL DEFAULT FALSE"},
 }
 
 

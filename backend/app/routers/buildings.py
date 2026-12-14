@@ -45,6 +45,7 @@ class Group(Counts):
 class BuildingIn(Rents):
     name: str = Field(min_length=1, max_length=150)
     address: str | None = None
+    deposit_enabled: bool = False
     groups: list[Group] = []
 
 
@@ -66,6 +67,7 @@ class BuildingPatch(BaseModel):
     owner_name: str | None = None
     owner_id: str | None = None
     owner_phone: str | None = None
+    deposit_enabled: bool | None = None
 
 
 class RoomIn(BaseModel):
@@ -183,7 +185,7 @@ def dashboard(db: Session = Depends(get_db)):
     items = []
     for b in buildings:
         s = per_b.get(b.id, {"stats": _new_stats(), "occupied": 0, "late": 0, "rooms": 0})
-        items.append({"id": b.id, "name": b.name, "address": b.address, "rooms": s["rooms"], "occupied": s["occupied"],
+        items.append({"id": b.id, "name": b.name, "address": b.address, "deposit_enabled": b.deposit_enabled, "rooms": s["rooms"], "occupied": s["occupied"],
                       "late": s["late"], "kind": _kind(s["stats"]), "by_type": s["stats"],
                       "collected_month": collected_by_b.get(b.id, 0), "balance_total": balance_by_b.get(b.id, 0)})
     total_rooms = sum(i["rooms"] for i in items)
@@ -198,7 +200,7 @@ def dashboard(db: Session = Depends(get_db)):
 
 @router.post("/buildings", status_code=201)
 def create_building(p: BuildingIn, db: Session = Depends(get_db), user: AdminUser = Depends(current_admin)):
-    b = Building(name=p.name.strip(), address=p.address)
+    b = Building(name=p.name.strip(), address=p.address, deposit_enabled=p.deposit_enabled)
     rents = _resolve(p.rents(), {})
     seen = set()
     for g in p.groups:
@@ -235,7 +237,7 @@ def building_detail(bid: int, db: Session = Depends(get_db)):
                 "balance": money(o)[3] if o else 0, "people": (1 + len(o.co_occupants)) if o else 0,
             })
         levels.append({"id": lv.id, "code": lv.code, "rooms": cards})
-    return {"id": b.id, "name": b.name, "address": b.address, "kind": _kind(stats), "by_type": stats, "levels": levels}
+    return {"id": b.id, "name": b.name, "address": b.address, "deposit_enabled": b.deposit_enabled, "kind": _kind(stats), "by_type": stats, "levels": levels}
 
 
 @router.get("/buildings/{bid}/stats")
@@ -282,7 +284,8 @@ def building_stats(bid: int, db: Session = Depends(get_db)):
             collected += sum(p.amount for p in o.payments if (p.paid_on.year, p.paid_on.month) == (y, m))
         series.append({"month": f"{y}-{m:02d}", "expected": expected, "collected": collected})
     return {
-        "name": b.name, "rooms": len(rooms), "occupied": len(act), "free": len(rooms) - len(act),
+        "name": b.name, "deposit_enabled": b.deposit_enabled, "deposits_held": sum(o.deposit for o in act.values()),
+        "rooms": len(rooms), "occupied": len(act), "free": len(rooms) - len(act),
         "tenants": len(act), "people": sum(1 + len(o.co_occupants) for o in act.values()),
         "status": status, "by_type": by_type, "kind": _kind(by_type),
         "collected_month": series[-1]["collected"], "expected_month": series[-1]["expected"],
@@ -329,6 +332,8 @@ def patch_building(bid: int, p: BuildingPatch, db: Session = Depends(get_db)):
         b.name = p.name.strip()
     if p.address is not None:
         b.address = p.address
+    if p.deposit_enabled is not None:
+        b.deposit_enabled = p.deposit_enabled
     for k in ("owner_name", "owner_id", "owner_phone"):
         v = getattr(p, k)
         if v is not None:

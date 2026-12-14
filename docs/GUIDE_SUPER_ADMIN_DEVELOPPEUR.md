@@ -61,7 +61,7 @@ Quand le téléchargement des paquets dans Docker est trop lent : base et emails
 | Effacer et recréer la démo | `make seed-reset` | `python -m app.cli seed --reset` |
 | Tout effacer | `make clear-data` | `python -m app.cli clear` |
 
-La démo (fichier `backend/app/seed.py`) crée quatre immeubles à Bafoussam : 30 chambres, 20 studios, 15 appartements et un immeuble mixte, avec locataires, versements, retards, avances, une augmentation de loyer et d'anciens occupants. Les données sont toujours les mêmes. Les comptes administrateurs ne sont jamais effacés. `SEED_DEMO=false` empêche la création automatique au démarrage.
+La démo (fichier `backend/app/seed.py`) crée cinq immeubles à Bafoussam : 30 chambres, 20 studios, 15 appartements, un immeuble mixte et un immeuble mixte avec caution (les quatre autres n'ont pas de caution), avec locataires, versements, retards, avances, une augmentation de loyer et d'anciens occupants. Les données sont toujours les mêmes. Les comptes administrateurs ne sont jamais effacés. `SEED_DEMO=false` empêche la création automatique au démarrage.
 
 ### 5. Tests
 

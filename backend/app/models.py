@@ -41,6 +41,7 @@ class Building(Base):
     owner_name: Mapped[str | None] = mapped_column(String(200))
     owner_id: Mapped[str | None] = mapped_column(String(80))
     owner_phone: Mapped[str | None] = mapped_column(String(40))
+    deposit_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     levels: Mapped[list["Level"]] = relationship(back_populates="building", cascade="all, delete-orphan", order_by="Level.id")
 
